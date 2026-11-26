@@ -132,11 +132,7 @@
   /* Hero recedes while the next sheet slides over it */
   if (!reduce) {
     gsap.to(".hero__inner", {
-      scale: 0.9, yPercent: -10, ease: "none",
-      scrollTrigger: { trigger: ".about", start: "top bottom", end: "top top", scrub: true },
-    });
-    gsap.to(".hero__inner", {
-      opacity: 0.3, filter: "blur(24px)", ease: "none", // softer fade, going out of focus as About covers it
+      scale: 0.55, yPercent: -8, opacity: 0.25, ease: "none", // drifts away into the distance as About covers it
       scrollTrigger: { trigger: ".about", start: "top bottom", end: "top top", scrub: true },
     });
   }

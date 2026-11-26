@@ -158,6 +158,8 @@ img { display: block; max-width: 100%; }
   --fg: var(--ink); --mut: var(--moss); --acc: var(--moss);
   --line: rgba(5, 31, 32, .7); --chip: rgba(5, 31, 32, .06);
 }
+/* the next section starts 100px later, so the hero, Expertise and Skills stay parked and usable a little longer before being covered */
+.about, .skills, .clients { margin-top: 100px; }
 .skills { padding-bottom: calc(clamp(80px, 12vw, 180px) + 100px); }
 .sheet--forest {
   --bg: radial-gradient(45% 35% at 8% 100%, rgba(142, 182, 155, .22), transparent 70%), linear-gradient(180deg, var(--forest), var(--deep));
