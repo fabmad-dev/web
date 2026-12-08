@@ -2,10 +2,13 @@
   const root = document.documentElement;
   const reduce = root.dataset.motion === "off";
   const store = (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} };
-  const es = root.lang.startsWith("es");
-  const T = es
-    ? { light: "Claro", dark: "Oscuro", toDark: "Cambiar a modo oscuro", toLight: "Cambiar a modo claro", on: "Animaciones: sí", menu: "Menú", close: "Cerrar menú", off: "Animaciones: no" }
-    : { light: "Light", dark: "Dark", toDark: "Switch to dark mode", toLight: "Switch to light mode", on: "Animations: on", menu: "Menu", close: "Close menu", off: "Animations: off" };
+  const UI = {
+    es: { light: "Claro", dark: "Oscuro", toDark: "Cambiar a modo oscuro", toLight: "Cambiar a modo claro", on: "Animaciones: sí", menu: "Menú", close: "Cerrar menú", off: "Animaciones: no" },
+    en: { light: "Light", dark: "Dark", toDark: "Switch to dark mode", toLight: "Switch to light mode", on: "Animations: on", menu: "Menu", close: "Close menu", off: "Animations: off" },
+  };
+  let lang = root.lang.startsWith("es") ? "es" : "en";
+  let T = UI[lang];
+  let repark = () => {}; // set by the sheet stack, re-run when a language switch changes section heights
   const fine = matchMedia("(hover: hover) and (pointer: fine)").matches;
   const $ = (s, c = document) => c.querySelector(s);
   const $$ = (s, c = document) => [...c.querySelectorAll(s)];
@@ -121,6 +124,7 @@
       stack.forEach((s, i) => { s.style.position = "sticky"; s.style.top = tops[i] + "px"; });
     };
     park();
+    repark = park;
     let w = innerWidth;
     // iOS Safari fires resize when the address bar shows/hides; re-parking then makes the sheets jump
     addEventListener("resize", () => { if (innerWidth === w) return; w = innerWidth; park(); ScrollTrigger.refresh(); });
@@ -173,16 +177,23 @@
   /* About: one pinned scene, DESIGNER scrambles into DEVELOPER as you scroll */
   const about = $("#about");
   const aboutWord = $(".about__word", about);
-  const WORDS = [aboutWord.dataset.from, aboutWord.dataset.to];
-  const N = Math.max(WORDS[0].length, WORDS[1].length);
-  const FROM = [...WORDS[0].padEnd(N)].map((c) => c.trim()), TO = [...WORDS[1].padEnd(N)].map((c) => c.trim()), GLYPHS = "<>/{}[]=+*#%&01";
-  aboutWord.innerHTML = FROM.map((c) => `<span class="s" aria-hidden="true">${c}</span>`).join("");
-  const slots = $$(".s", aboutWord), STEP = 0.176 / (N - 1);
+  const GLYPHS = "<>/{}[]=+*#%&01";
+  let FROM, TO, slots, STEP;
+  const initWord = () => {
+    const words = [aboutWord.dataset.from, aboutWord.dataset.to];
+    const n = Math.max(words[0].length, words[1].length);
+    FROM = [...words[0].padEnd(n)].map((c) => c.trim()); TO = [...words[1].padEnd(n)].map((c) => c.trim());
+    aboutWord.innerHTML = FROM.map((c) => `<span class="s" aria-hidden="true">${c}</span>`).join("");
+    slots = $$(".s", aboutWord); STEP = 0.176 / (n - 1);
+  };
+  initWord();
+  let lastP = 0;
   const phases = $$(".phase", about), steps = $$(".about__steps i", about);
   const yearsBox = $(".about__years", about), yearsNum = $("b", yearsBox), word = $(".about__word", about);
   const clamp = (v) => Math.min(1, Math.max(0, v));
   const win = (p, a, b) => clamp((p - a) / (b - a));
   const paint = (p) => {
+    lastP = p;
     slots.forEach((s, i) => {
       const lp = win(p, 0.3 + i * STEP, 0.42 + i * STEP);
       const next = lp <= 0 ? FROM[i] : lp >= 1 ? TO[i] : GLYPHS[(i * 5 + Math.floor(lp * 24)) % GLYPHS.length];
@@ -289,4 +300,39 @@
     });
     mail.addEventListener("pointerleave", () => { mx2(0); my2(0); });
   }
+  /* Live language switch: the other language is fetched on first use, so the initial load stays untouched. The URL does not change. */
+  let dict;
+  const setLang = async (l) => {
+    if (l === lang) return;
+    try { dict = dict || (await (await fetch("/assets/i18n.json")).json()); } catch (e) { return; }
+    const d = dict[l];
+    lang = l; T = UI[l];
+    root.lang = d.htmlLang;
+    $$("[data-i18n]").forEach((el) => {
+      const txt = d.t[el.dataset.i18n];
+      if (el.hasAttribute("data-words")) {
+        el.setAttribute("aria-label", txt);
+        el.innerHTML = txt.split(/\s+/).map((w) => `<span class="w" aria-hidden="true">${w}</span>`).join(" ");
+      } else el.innerHTML = txt;
+    });
+    $$("[data-i18n-a]").forEach((el) => el.setAttribute("aria-label", d.a[el.dataset.i18nA]));
+    $(".lang").innerHTML = d.lang;
+    aboutWord.dataset.from = d.about.from; aboutWord.dataset.to = d.about.to; aboutWord.setAttribute("aria-label", d.about.label);
+    initWord(); paint(lastP);
+    Object.entries(d.head).forEach(([sel, v]) => { if (sel === "title") document.title = v; else { const m = $(sel); if (m) m.content = v; } });
+    syncTheme();
+    motionBtn.textContent = reduce ? T.off : T.on;
+    setMenu(nav.classList.contains("open"));
+    store("lang", l);
+    repark();
+    ScrollTrigger.refresh();
+  };
+  $(".nav").addEventListener("click", (e) => {
+    const a = e.target.closest(".lang a");
+    if (!a) return;
+    e.preventDefault();
+    setLang(a.hreflang.startsWith("es") ? "es" : "en");
+  });
+  $(".nav").addEventListener("pointerover", (e) => { if (e.target.closest(".lang a") && !dict) fetch("/assets/i18n.json").then((r) => r.json()).then((j) => (dict = j)).catch(() => {}); }, { once: true });
+  try { if (!root.lang.startsWith("es") && localStorage.getItem("lang") === "es") setLang("es"); } catch (e) {}
 })();
