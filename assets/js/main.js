@@ -8,6 +8,7 @@
   };
   let lang = root.lang.startsWith("es") ? "es" : "en";
   let T = UI[lang];
+  let revealTitle = () => {}; // title word reveal, re-armed for titles not yet seen when the language changes
   let repark = () => {}; // set by the sheet stack, re-run when a language switch changes section heights
   const fine = matchMedia("(hover: hover) and (pointer: fine)").matches;
   const $ = (s, c = document) => c.querySelector(s);
@@ -16,13 +17,14 @@
   gsap.registerPlugin(ScrollTrigger);
 
   /* Split helpers */
+  const splitWords = (el, text) => {
+    el.setAttribute("aria-label", text);
+    el.innerHTML = text.split(/\s+/).map((w) => `<span class="w" aria-hidden="true">${w}</span>`).join(" ");
+  };
   $$("[data-chars]").forEach((el) => {
     el.innerHTML = [...el.textContent].map((c) => `<span class="ch">${c}</span>`).join("");
   });
-  $$("[data-words]").forEach((el) => {
-    el.setAttribute("aria-label", el.textContent.trim());
-    el.innerHTML = el.textContent.trim().split(/\s+/).map((w) => `<span class="w" aria-hidden="true">${w}</span>`).join(" ");
-  });
+  $$("[data-words]").forEach((el) => splitWords(el, el.textContent.trim()));
 
   /* Theme and motion preferences */
   const themeBtn = $("#theme"), themeLabel = $("#theme-label"), meta = $('meta[name="theme-color"]');
@@ -164,12 +166,13 @@
 
   /* Scrubbed word reveal for the about statement, title words rise in */
   if (!reduce) {
-    $$(".title").forEach((t) =>
-      gsap.from($$(".w", t), {
+    revealTitle = (t) => {
+      t._rev = gsap.from($$(".w", t), {
         yPercent: 60, opacity: 0, rotate: 4, duration: 1, ease: "expo.out", stagger: 0.08,
         scrollTrigger: { trigger: t, start: "top 85%" },
-      })
-    );
+      });
+    };
+    $$(".title").forEach(revealTitle);
     gsap.from(".row", { yPercent: 40, opacity: 0, clearProps: "opacity,transform", duration: 1, ease: "expo.out", stagger: 0.1, scrollTrigger: { trigger: ".rows", start: "top 80%" } });
     gsap.from(".client", { yPercent: 40, opacity: 0, clearProps: "opacity,transform", duration: 1, ease: "expo.out", stagger: 0.07, scrollTrigger: { trigger: ".client-list", start: "top 80%" } });
   }
@@ -255,7 +258,7 @@
       xTo(e.clientX + 40); yTo(e.clientY);
       const c = e.target.closest(".client");
       if (!c) return;
-      if (c !== cur) { cur = c; if (c.dataset.img) fimg.src = c.dataset.img; }
+      if (c !== cur) { cur = c; if (c.dataset.img) fimg.src = new URL(c.dataset.img, location.origin); /* absolute: the page URL may have switched to /es/ without a reload */ }
       const r = c.getBoundingClientRect();
       const k = Math.min(1, Math.min(e.clientY - r.top, r.bottom - e.clientY) / (r.height * 0.35));
       const t = c.dataset.img ? k * k * (3 - 2 * k) : 0;
@@ -302,7 +305,7 @@
   }
   /* Live language switch: the other language is fetched on first use, so the initial load stays untouched. The URL does not change. */
   let dict;
-  const setLang = async (l) => {
+  const setLang = async (l, push = true) => {
     if (l === lang) return;
     try { dict = dict || (await (await fetch("/assets/i18n.json")).json()); } catch (e) { return; }
     const d = dict[l];
@@ -311,8 +314,10 @@
     $$("[data-i18n]").forEach((el) => {
       const txt = d.t[el.dataset.i18n];
       if (el.hasAttribute("data-words")) {
-        el.setAttribute("aria-label", txt);
-        el.innerHTML = txt.split(/\s+/).map((w) => `<span class="w" aria-hidden="true">${w}</span>`).join(" ");
+        const seen = el._rev && el._rev.progress() > 0;
+        if (el._rev) { el._rev.scrollTrigger.kill(); el._rev.kill(); }
+        splitWords(el, txt);
+        if (!seen && !reduce) revealTitle(el);
       } else el.innerHTML = txt;
     });
     $$("[data-i18n-a]").forEach((el) => el.setAttribute("aria-label", d.a[el.dataset.i18nA]));
@@ -324,6 +329,7 @@
     motionBtn.textContent = reduce ? T.off : T.on;
     setMenu(nav.classList.contains("open"));
     store("lang", l);
+    history[push ? "pushState" : "replaceState"]({ lang: l }, "", l === "es" ? "/es/" : "/");
     repark();
     ScrollTrigger.refresh();
   };
@@ -334,5 +340,6 @@
     setLang(a.hreflang.startsWith("es") ? "es" : "en");
   });
   $(".nav").addEventListener("pointerover", (e) => { if (e.target.closest(".lang a") && !dict) fetch("/assets/i18n.json").then((r) => r.json()).then((j) => (dict = j)).catch(() => {}); }, { once: true });
-  try { if (!root.lang.startsWith("es") && localStorage.getItem("lang") === "es") setLang("es"); } catch (e) {}
+  addEventListener("popstate", () => setLang(location.pathname.startsWith("/es") ? "es" : "en", false));
+  try { if (!root.lang.startsWith("es") && localStorage.getItem("lang") === "es") setLang("es", false); } catch (e) {}
 })();
